@@ -9,21 +9,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check files
-        run: ls -la
-
       - name: Unzip source
-        run: unzip -oq jarvis-app.zip -d src && ls -R src | head -30
+        run: unzip -oq jarvis-app.zip -d src
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
-
-      - name: Install SDK
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - name: Accept SDK licenses
+        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
 
       - uses: gradle/actions/setup-gradle@v4
         with:
