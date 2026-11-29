@@ -33,7 +33,14 @@ jobs:
 
       - name: Build debug APK
         working-directory: src/JarvisApp
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
+
+      - name: Show errors
+        if: failure()
+        working-directory: src/JarvisApp
+        run: grep -nE "^e: |error:|What went wrong|AAPT" -A3 build.log | head -50
 
       - uses: actions/upload-artifact@v4
         with:
