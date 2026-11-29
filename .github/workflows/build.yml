@@ -40,7 +40,8 @@ jobs:
       - name: Show errors
         if: failure()
         working-directory: src/JarvisApp
-        run: grep -nE "^e: |error:|What went wrong|AAPT" -A3 build.log | head -50
+        run: |
+          grep -nE "^e: |error:|What went wrong|AAPT" -A3 build.log | head -50 || true
 
       - uses: actions/upload-artifact@v4
         with:
