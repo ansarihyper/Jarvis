@@ -9,8 +9,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unzip source
-        run: unzip -oq "jarvis-app6.zip" -d src
+      - name: Unzip source (latest jarvis-appN.zip)
+        run: |
+          ZIP=$(ls jarvis-app[0-9]*.zip | sort -V | tail -1)
+          echo "Using $ZIP"
+          unzip -oq "$ZIP" -d src
 
       - name: Bundle Vosk model (offline wake word)
         run: |
