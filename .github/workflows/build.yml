@@ -22,6 +22,11 @@ jobs:
           unzip -q model.zip -d src/JarvisApp/app/src/main/assets/
           rm model.zip
 
+      - name: Download sherpa-onnx AAR (VAD, Speaker Verification, KWS, Offline STT/TTS)
+        run: |
+          mkdir -p src/JarvisApp/app/libs
+          curl -L --fail -o src/JarvisApp/app/libs/sherpa-onnx-2.0.3.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -34,11 +39,11 @@ jobs:
         with:
           gradle-version: "8.7"
 
-      - name: Build debug APK
+      - name: Run unit tests & build debug APK
         working-directory: src/JarvisApp
         run: |
           set -o pipefail
-          gradle assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
+          gradle testDebugUnitTest assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
 
       - name: Show errors
         if: failure()
