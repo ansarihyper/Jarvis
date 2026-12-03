@@ -49,7 +49,19 @@ jobs:
         if: failure()
         working-directory: src/JarvisApp
         run: |
-          grep -nE "^e: |error:|What went wrong|AAPT" -A3 build.log | head -50 || true
+          echo "===== KOTLIN / JAVA ERRORS ====="
+          grep -nE "^e: |^w: .*error|error:|AAPT|Manifest merger|Could not (resolve|find|get)|Unresolved reference" build.log | head -60 || true
+          echo "===== WHAT WENT WRONG ====="
+          grep -n "What went wrong" -A8 build.log | head -40 || true
+          echo "===== FAILED TASKS ====="
+          grep -n "FAILED" build.log | head -10 || true
+
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: src/JarvisApp/build.log
 
       - uses: actions/upload-artifact@v4
         with:
