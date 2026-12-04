@@ -1,119 +1,73 @@
-name: Build APK
+name: Build Jarvis v5.0 APK & Run Tests
+
 on:
   push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Unzip source (latest jarvis-appN.zip or JarvisApp*.zip)
-        run: |
-          ZIP=$(ls -1 jarvis-app[0-9]*.zip 2>/dev/null | sort -V | tail -1 || true)
-          if [ -z "$ZIP" ]; then
-            ZIP=$(ls -1 JarvisApp*.zip 2>/dev/null | sort -V | tail -1 || true)
-          fi
-          if [ -n "$ZIP" ]; then
-            echo "Using $ZIP"
-            unzip -oq "$ZIP" -d src
-          elif [ -f "JarvisApp/app/build.gradle.kts" ]; then
-            mkdir -p src && cp -r JarvisApp src/JarvisApp
-          else
-            echo "No jarvis-appN.zip / JarvisApp*.zip found!" >&2
-            exit 1
-          fi
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
-      - name: Bundle Vosk model (offline wake word)
+      - name: Set up Android SDK (Platform 37 / Build-Tools 36)
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform 37 & Build Tools
         run: |
-          if [ ! -d "src/JarvisApp/app/src/main/assets/vosk-model-small-en-us-0.15" ]; then
-            mkdir -p src/JarvisApp/app/src/main/assets
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;36.0.0"
+
+      - name: Bundle Vosk offline wake-word model
+        run: |
+          if [ ! -d "app/src/main/assets/vosk-model-small-en-us-0.15" ]; then
+            mkdir -p app/src/main/assets
             curl -fsSL -o model.zip https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
-            unzip -q model.zip -d src/JarvisApp/app/src/main/assets/
+            unzip -q model.zip -d app/src/main/assets/
             rm -f model.zip
           fi
 
-      - name: Download sherpa-onnx AAR (VAD, Speaker Verification, KWS, Offline STT/TTS)
+      - name: Download sherpa-onnx 2.0.3 AAR
         run: |
-          if [ ! -f "src/JarvisApp/app/libs/sherpa-onnx-2.0.3.aar" ]; then
-            mkdir -p src/JarvisApp/app/libs
-            curl -fsSL -o src/JarvisApp/app/libs/sherpa-onnx-2.0.3.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar
+          if [ ! -f "app/libs/sherpa-onnx-2.0.3.aar" ]; then
+            mkdir -p app/libs
+            curl -fsSL -o app/libs/sherpa-onnx-2.0.3.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar
           fi
 
-      - uses: actions/setup-java@v4
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
         with:
-          distribution: temurin
-          java-version: "17"
+          gradle-version: '9.3.1'
 
-      - name: Install Android SDK Platform 37 & Build Tools 36
-        run: |
-          SDKMGR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMGR" --licenses > /dev/null || true
-          "$SDKMGR" --list 2>/dev/null | grep -E "platforms;android-3[67]" || true
-          if "$SDKMGR" --list 2>/dev/null | grep -q "platforms;android-37.0"; then
-            PLAT="platforms;android-37.0"
-          else
-            PLAT="platforms;android-37"
-          fi
-          echo "Installing $PLAT"
-          yes | "$SDKMGR" "platform-tools" "$PLAT" "build-tools;36.0.0"
+      - name: Run unit & Robolectric tests
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.3.1"
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon --stacktrace
 
-      - name: Build debug APK
-        working-directory: src/JarvisApp
-        run: |
-          set -o pipefail
-          gradle assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
-
-      - name: Upload APK
+      - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Jarvis-APK
-          path: src/JarvisApp/app/build/outputs/apk/debug/app-debug.apk
+          name: jarvis-v5.0-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Run unit tests
-        id: unit_tests
-        continue-on-error: true
-        working-directory: src/JarvisApp
-        run: |
-          set -o pipefail
-          gradle testDebugUnitTest --continue --no-daemon --console=plain 2>&1 | tee test.log
-
-      - name: Show failing tests
-        if: always()
-        working-directory: src/JarvisApp
-        run: |
-          if [ -f test.log ]; then
-            echo "=== FAILED tests ==="
-            grep -nE " FAILED$" test.log | head -60 || true
-            echo "=== Failure details ==="
-            grep -nE -A6 " FAILED$" test.log | grep -vE "^\s*$" | head -150 || true
-          fi
-          if [ -f build.log ]; then
-            echo "=== Build errors ==="
-            grep -nE "^e: |What went wrong" -A8 build.log | head -80 || true
-          fi
-
-      - name: Upload logs
+      - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Jarvis-Build-Logs
-          path: |
-            src/JarvisApp/build.log
-            src/JarvisApp/test.log
-          if-no-files-found: ignore
-
-      - name: Upload unit test report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Jarvis-Test-Report
-          path: src/JarvisApp/app/build/reports/tests/testDebugUnitTest/
+          name: jarvis-unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
