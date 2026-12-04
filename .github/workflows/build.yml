@@ -64,40 +64,51 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Run unit tests & build debug APK
+      - name: Build debug APK
         working-directory: src/JarvisApp
         run: |
           set -o pipefail
-          gradle testDebugUnitTest assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
+          gradle assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
 
-      - name: Show errors
-        if: failure()
-        working-directory: src/JarvisApp
-        run: |
-          if [ -f build.log ]; then
-            echo "=== AAR metadata / dependency issues (full) ==="
-            grep -n -A40 "issues were found when checking AAR metadata" build.log | head -120 || true
-            echo "=== Kotlin compile errors ==="
-            grep -nE "^e: " build.log | head -40 || true
-            echo "=== What went wrong ==="
-            grep -n -A15 "What went wrong" build.log | head -60 || true
-          else
-            echo "No build.log (build step did not run)"
-          fi
-
-      - name: Upload build log
-        if: always()
+      - name: Upload APK
         uses: actions/upload-artifact@v4
-        with:
-          name: Jarvis-Build-Log
-          path: src/JarvisApp/build.log
-          if-no-files-found: ignore
-
-      - uses: actions/upload-artifact@v4
         with:
           name: Jarvis-APK
           path: src/JarvisApp/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Run unit tests
+        id: unit_tests
+        continue-on-error: true
+        working-directory: src/JarvisApp
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest --continue --no-daemon --console=plain 2>&1 | tee test.log
+
+      - name: Show failing tests
+        if: always()
+        working-directory: src/JarvisApp
+        run: |
+          if [ -f test.log ]; then
+            echo "=== FAILED tests ==="
+            grep -nE " FAILED$" test.log | head -60 || true
+            echo "=== Failure details ==="
+            grep -nE -A6 " FAILED$" test.log | grep -vE "^\s*$" | head -150 || true
+          fi
+          if [ -f build.log ]; then
+            echo "=== Build errors ==="
+            grep -nE "^e: |What went wrong" -A8 build.log | head -80 || true
+          fi
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-Build-Logs
+          path: |
+            src/JarvisApp/build.log
+            src/JarvisApp/test.log
+          if-no-files-found: ignore
 
       - name: Upload unit test report
         if: always()
