@@ -75,10 +75,23 @@ jobs:
         working-directory: src/JarvisApp
         run: |
           if [ -f build.log ]; then
-            grep -nE "^e: |error:|What went wrong|AAPT" -A3 build.log | head -80 || true
+            echo "=== AAR metadata / dependency issues (full) ==="
+            grep -n -A40 "issues were found when checking AAR metadata" build.log | head -120 || true
+            echo "=== Kotlin compile errors ==="
+            grep -nE "^e: " build.log | head -40 || true
+            echo "=== What went wrong ==="
+            grep -n -A15 "What went wrong" build.log | head -60 || true
           else
             echo "No build.log (build step did not run)"
           fi
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-Build-Log
+          path: src/JarvisApp/build.log
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:
