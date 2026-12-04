@@ -51,7 +51,14 @@ jobs:
         run: |
           SDKMGR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMGR" --licenses > /dev/null || true
-          "$SDKMGR" "platform-tools" "platforms;android-37" "build-tools;36.0.0"
+          "$SDKMGR" --list 2>/dev/null | grep -E "platforms;android-3[67]" || true
+          if "$SDKMGR" --list 2>/dev/null | grep -q "platforms;android-37.0"; then
+            PLAT="platforms;android-37.0"
+          else
+            PLAT="platforms;android-37"
+          fi
+          echo "Installing $PLAT"
+          yes | "$SDKMGR" "platform-tools" "$PLAT" "build-tools;36.0.0"
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -67,7 +74,11 @@ jobs:
         if: failure()
         working-directory: src/JarvisApp
         run: |
-          grep -nE "^e: |error:|What went wrong|AAPT" -A3 build.log | head -80 || true
+          if [ -f build.log ]; then
+            grep -nE "^e: |error:|What went wrong|AAPT" -A3 build.log | head -80 || true
+          else
+            echo "No build.log (build step did not run)"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
